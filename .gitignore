@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+/build/
+/freej2me-plus/build/
+*.log
+/saves/

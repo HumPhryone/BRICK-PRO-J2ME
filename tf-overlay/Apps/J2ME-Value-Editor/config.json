@@ -1,0 +1,6 @@
+{
+  "label": "JAVA游戏",
+  "icon": "icon.png",
+  "iconsel": "icon.png",
+  "launch": "launch.sh"
+}

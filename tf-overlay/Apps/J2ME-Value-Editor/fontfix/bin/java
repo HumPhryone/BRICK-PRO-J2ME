@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+export JAVA_HOME="$BRICK_RUNTIME"
+export LD_LIBRARY_PATH="$JAVA_HOME/lib/aarch64:$JAVA_HOME/lib/aarch64/server:$JAVA_HOME/lib:$JAVA_HOME/lib/server${BRICK_ORIGINAL_LD:+:$BRICK_ORIGINAL_LD}"
+export FONTCONFIG_FILE="$BRICK_FONT_ROOT/fonts.conf"
+export FONTCONFIG_PATH="$BRICK_FONT_ROOT"
+export XDG_CACHE_HOME="$BRICK_FONT_ROOT/cache"
+export JAVA_TOOL_OPTIONS="-Djava.awt.headless=true -Dsun.java2d.fontpath=$BRICK_FONT_ROOT/fonts -Dfile.encoding=UTF-8${BRICK_JAVA_FONT_CONFIG:+ -Dsun.awt.fontconfig=$BRICK_JAVA_FONT_CONFIG}"
+exec "$JAVA_HOME/bin/java" "$@"

@@ -16,89 +16,78 @@
 */
 package org.recompile.mobile;
 
-import java.util.concurrent.atomic.AtomicLong;
 
 public class MIDletEnhancements
 {
-	private static final AtomicLong curNanoTime = new AtomicLong(0);
-	private static final AtomicLong curTimeMillis = new AtomicLong(0);
-	private static long lastNanoTime = System.nanoTime();
-	private static long lastMillisTime = System.currentTimeMillis();
+    // A single monotonic virtual clock avoids rounding each millisecond and prevents
+    // backward jumps when the menu changes rate or pauses the game.
+    private static final long startNano = System.nanoTime();
+    private static final long startMillis = System.currentTimeMillis();
+    private static long lastReal = startNano;
+    private static double virtualNanos;
+    private static volatile float gameSpeed = 0f; // 0 preserves upstream standalone controls
+    private static boolean clockPaused;
+    private static float clockRate = 1f;
 
-	// Simulated time will start from the current system time, for better compatibility
-	private static final long startMillisTime = lastMillisTime;
-	private static final long startNanoTime = lastNanoTime;
+    private static float effectiveRate() {
+        float rate = gameSpeed;
+        if (rate > 0) return rate;
+        if (MobilePlatform.pressedKeys[20]) return Mobile.fastForwardMultiplier > 0 ? Mobile.fastForwardMultiplier : 20f;
+        if (Mobile.unlockFramerateHack > 2) return Mobile.limitFPS == 0 ? 20f : Mobile.limitFPS / 10f;
+        return 1f;
+    }
 
-	public static void drawSleep(long millis) throws InterruptedException
-	{
-		// Park any calling thread here when paused (whether it's the render
-		// thread or a separate logic thread)
-	    while (Mobile.isPaused) { Thread.sleep(50); }
+    private static void advanceClock() {
+        long now = System.nanoTime();
+        long elapsed = now - lastReal;
+        if (!clockPaused && elapsed > 0) virtualNanos += elapsed * (double)clockRate;
+        lastReal = now;
+    }
 
-		if (Mobile.unlockFramerateHack == 0 && !MobilePlatform.pressedKeys[20]) { Thread.sleep(millis); }
-		else { Thread.sleep(1); }
-	}
+    public static synchronized void setGameSpeed(float rate) {
+        if (rate < 0.5f || rate > 3f || Float.isNaN(rate)) throw new IllegalArgumentException("Invalid speed");
+        advanceClock();
+        gameSpeed = rate;
+        clockRate = rate;
+    }
+    public static float getGameSpeed() { return gameSpeed; }
 
-	public static void sleep(long millis) throws InterruptedException
-	{
-		// Park here as well
-	    while (Mobile.isPaused) { Thread.sleep(50); }
+    // Called at the actual pause/resume boundary (including the RetroArch menu).
+    public static synchronized void pauseChanged(boolean paused) {
+        advanceClock();
+        clockPaused = paused;
+        clockRate = effectiveRate();
+    }
 
-		if (Mobile.unlockFramerateHack == 0 && !MobilePlatform.pressedKeys[20]) { Thread.sleep(millis); }
-		else { Thread.sleep(1); }
-	}
+    public static float frameRateMultiplier() {
+        return gameSpeed > 0 ? gameSpeed : (MobilePlatform.pressedKeys[20] ? 0f : 1f);
+    }
 
-	public static long currentTimeMillis()
-	{
-		long now = System.currentTimeMillis();
+    public static void drawSleep(long millis) throws InterruptedException { sleep(millis); }
+    public static void sleep(long millis) throws InterruptedException {
+        while (Mobile.isPaused) Thread.sleep(50);
+        if (millis < 0) { Thread.sleep(millis); return; }
+        float rate = gameSpeed;
+        if (rate > 0) {
+            if (millis == 0) { Thread.sleep(0); return; }
+            double scaled = millis / (double)rate;
+            long whole = (long)scaled;
+            int nanos = (int)((scaled - whole) * 1000000d);
+            Thread.sleep(whole, Math.max(0, Math.min(999999,nanos)));
+        } else if (Mobile.unlockFramerateHack == 0 && !MobilePlatform.pressedKeys[20]) Thread.sleep(millis);
+        else Thread.sleep(1);
+        while (Mobile.isPaused) Thread.sleep(50);
+    }
 
-		// If paused, just sync the baseline forward so we don't accumulate a massive delta until unpause
-		if (Mobile.isPaused)
-	    {
-	        lastMillisTime = now;
-	        return startMillisTime + curTimeMillis.get();
-	    }
+    private static synchronized long elapsedVirtual() {
+        advanceClock();
+        clockRate = effectiveRate();
+        clockPaused = Mobile.isPaused;
+        return (long)virtualNanos;
+    }
 
-		long elapsedMillis = now - lastMillisTime;
-
-		if (MobilePlatform.pressedKeys[20])
-		{
-			float multiplier = Mobile.fastForwardMultiplier;
-			if (multiplier <= 0.0f) { multiplier = 20.0f; }
-			curTimeMillis.addAndGet((long) (elapsedMillis * multiplier));
-		}
-		else if (Mobile.unlockFramerateHack > 2) { curTimeMillis.addAndGet((long) (elapsedMillis * (Mobile.limitFPS == 0 ? 20 : (float) Mobile.limitFPS / 10f))); }
-		else { curTimeMillis.addAndGet(elapsedMillis); }
-
-		lastMillisTime = now;
-		return startMillisTime + curTimeMillis.get();
-	}
-
-	public static long nanoTime()
-	{
-		long now = System.nanoTime();
-
-		// Same idea as currentTimeMillis
-	    if (Mobile.isPaused)
-	    {
-	        lastNanoTime = now;
-	        return startNanoTime + curNanoTime.get();
-	    }
-
-		long elapsedNanos = now - lastNanoTime;
-
-		if (MobilePlatform.pressedKeys[20])
-		{
-			float multiplier = Mobile.fastForwardMultiplier;
-			if (multiplier <= 0.0f) { multiplier = 20.0f; }
-			curNanoTime.addAndGet((long) (elapsedNanos * multiplier));
-		}
-		else if (Mobile.unlockFramerateHack > 2) { curNanoTime.addAndGet((long) (elapsedNanos * (Mobile.limitFPS == 0 ? 20 : (float) Mobile.limitFPS / 10f))); }
-		else { curNanoTime.addAndGet(elapsedNanos); }
-
-		lastNanoTime = now;
-		return startNanoTime + curNanoTime.get();
-	}
+    public static long currentTimeMillis() { return startMillis + elapsedVirtual()/1000000L; }
+    public static long nanoTime() { return startNano + elapsedVirtual(); }
 
 	/* Helps with jars that spam GC calls, causing cpu usage spikes */
 	public static void noGC() { }

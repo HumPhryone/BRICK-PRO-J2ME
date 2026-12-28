@@ -1,73 +1,46 @@
-# BRICK PRO JAVA游戏 v0.4.1 — 源码归档
+# BRICK PRO JAVA游戏 v0.5.1
 
-对应 2026-12-20 的 `BRICK-PRO-J2ME-v0.4.1.zip`。本包用于开发维护，不是 TF 卡安装包。它由保留下来的原始 v0.2 完整修改源码与 v0.4.1 发布包内的原始补丁、脚本、配置组成；没有反编译或猜测替代原始源码。
+基于已发布 v0.4.1 的改进版本（TrimUI BRICK PRO / 原厂 TrimUI OS）。
+源码包只在电脑上解压，不能当作 TF 卡安装包。
 
-## 文件结构
+## v0.5.1 改动
 
-| 路径 | 用途 |
-| --- | --- |
-| `freej2me-plus/` | FreeJ2ME-Plus 上游完整 Java、C/libretro 源码、原 v0.2 修改器源码、GPL 许可证、上游构建文件 |
-| `source-patches/` | 原 v0.4.1 发布包的全部 15 个 Java 补丁、兼容辅助类和回归测试，逐字节保留 |
-| `tf-overlay/Apps/J2ME-Value-Editor/` | 原 v0.4.1 应用入口、字体探测源码、RetroArch 启动脚本、核心设置、图标、204 字节内部启动标记 JAR（不是游戏） |
-| `tf-overlay/Emus/JAVA/` | 原厂游戏分类入口、JAVA游戏图标和 ROM 路径配置 |
-| `reference/` | 原始上游 JAR 及 v0.2 补丁前 JAR，用于保持发布版依赖与未改动类不变；二进制是编译参考，不是源码的替代品 |
-| `build.py` | 本次补充的宿主机开发构建脚本 |
-| `AI-HANDOFF.md` | 给后续维护者的项目说明和改动位置 |
+- 选中主菜单的「游戏速度」直接按左右键调整，立即应用，无需进入二级菜单或按 A 确认；最低 0.5x、最高 3.0x 停止。
 
-## 构建（Windows、Linux、macOS）
+其余功能继承 v0.5。
 
-在电脑上解压此源码包，不要解压到 TF 卡。准备 Python 3.9+（建议 3.11）和 JDK 17（必须是 JDK 而非 JRE）。JDK 17 用来执行原有字节码补丁工具，生成的掌机运行辅助类仍以 Java 8 为目标。
+- L2 + R2 游戏修改器改为简体中文、独立 480×360 画面、抗锯齿字体。新增独立开源 Noto Sans SC 字体（SIL OFL 1.1，许可及版权声明随字体附带），不改变游戏自身的字体配置。读不到新字体时回退原有字体。
+- 速度选择：0.5x、0.75x、1.0x、1.25x、1.5x、1.75x、2.0x、2.25x、2.5x、2.75x、3.0x。游戏虚拟时钟、被插桩的 Thread.sleep 和模拟器限帧同步调整；每次新启动默认 1.0x，并由游戏内菜单统一控制（不叠加 RetroArch 快进）。真实倍率取决于游戏循环、计时方式、性能；独立 Timer、原生等待、音频等不保证同步。
+- 搜索记录：每次成功的首次或再次搜索自动保存可定位的候选；游戏 JAR 内容 SHA-256 隔离不同版本，同一 JAR 改名/移动不丢记录。首次呼出修改器自动尝试定位；手动选择“读取上次搜索记录”可重试。
+- 从 MIDlet 根/已加载游戏静态字段追踪对象字段及固定索引数组，不保存 JVM 临时地址，不自动修改数值。不稳定的屏幕对象、容器元素等仅支持本次会话。读取时校验类名、字段名/类型、数组类型/长度，再显示当前值。写入前核对现场原值和当前目标对象；仍需用户确认其含义。游戏进度、动态对象和数组索引语义变化可能导致失效或指向不同用途，务必核对。新搜索零结果或仅临时字段时保留原有效记录。
+- 记录目录：`Apps/J2ME-Value-Editor/cheat-tables/<JAR的SHA256>.j2ct`。这是可读的 UTF-8 候选路径表，不是 Cheat Engine 的 CT 格式，更不是即时存档；不存 JVM 快照。
+- 保留 v0.4.1 游戏名称、图标、`Roms/JAVA` 路径、A 确认/B 右软键、颜色和退出游戏修复。
 
-```sh
-python build.py --jdk "C:/Program Files/Java/jdk-17"
-```
+## 完整安装 / 覆盖升级
 
-也可先正确设置 `JAVA_HOME`，直接执行 `python build.py`。默认重新编译修改器及其接入层的四个 Java 源文件，保留其他历史 JAR 成员，再依次执行颜色、文件名扫描、生命周期补丁。产物是 `build/freej2me_plus-lr.jar`。
+从 [v0.5.1 Release](https://github.com/HumPhryone/BRICK-PRO-J2ME/releases/tag/v0.5.1) 下载完整安装包。无论新装还是升级，均在退出游戏后备份 TF 卡上的存档和自定义配置，将完整包直接解压到 TF 卡根目录，合并 Apps、Emus、Roms 并允许同名程序文件覆盖。游戏 JAR 仍放 `Roms/JAVA`。安全弹出后重启并刷新游戏列表。依赖原厂系统自带 RetroArch；包内包含 ARM64 Java 8、核心和字体，不需要预装 0.4.1 或 JukaHub。不要把源码包解压到 TF 卡。详见 [安装说明](tf-overlay/Apps/J2ME-Value-Editor/INSTALL.zh-CN.md)。
 
-如果只修改 `source-patches/`、启动脚本或配置，建议从发布时完全一致的 v0.2 编译产物起步，避免切换编译器造成不必要的变化：
+启动 JAVA 游戏，L2+R2 打开修改器。若读取记录为 0，请进入对应角色/战斗场景再读取。旧版没有生成记录，第一次升级需要重新搜索。
 
-```sh
-python build.py --baseline
-```
+## 构建
 
-若还要修改 `freej2me-plus/src` 中其他类（例如平台 API），用 `--extra-source` 指定相对该目录的 Java 文件，可多次传入；不要与 `--baseline` 一起使用。
+Python 3.8+，建议 JDK 17+（目标 Java 8）。在本目录运行：
 
 ```sh
-python build.py --extra-source org/recompile/mobile/Mobile.java
+python build.py --jdk /path/to/jdk-17 --release-zip /path/to/BRICK-PRO-J2ME-v0.4.1.zip
+# 或使用 Java 8 + Eclipse ECJ 3.26（此次实测编译方式）
+python build.py --ecj /path/to/ecj.jar --java /path/to/java --release-zip /path/to/BRICK-PRO-J2ME-v0.4.1.zip
 ```
 
-原 v0.2 使用 Eclipse ECJ 直接编译四个修改文件，构建时验证 10 个生成的 class 与历史 v0.2 JAR 逐字节一致。此次新增的 `build.py` 默认使用 JDK 17 的 `javac --release 8`，不是原始的 ECJ 命令，JAR 字节及时间戳不保证完全相同。必须针对生成的 JAR 重新回归测试，尤其是修改字节码补丁所针对的类之后。原始 Ant 完整构建配置也在 `freej2me-plus/build.xml`；它本身不自动应用本项目后续补丁。
+构建脚本从 `reference/v0.4.1-release.jar`（SHA256 43473da8d19d60bed047e49a2f86cf990c391e87f66a44dfa5fa910cbb6327a3）重新编译六个直接修改的 Java 源文件，保留原版所有其余 Java class、资源和字节码补丁。生成 `build/freej2me_plus-lr.jar` 和 `build/BRICK-PRO-J2ME-v0.5.1-FULL.zip`。从 [v0.4.1 Release](https://github.com/HumPhryone/BRICK-PRO-J2ME/releases/tag/v0.4.1) 下载原完整包作为构建输入，脚本验证其 SHA-256 后复用 ARM64 核心、JRE 和原始字体。所有后续版本仅发布完整安装包与完整源码包，详见 [发布规范](RELEASING.md)。
 
-### 生成完整安装包
+## 测试范围
 
-如果有原始 `BRICK-PRO-J2ME-v0.4.1.zip`（原发布版 SHA256 见下文），把它留在电脑上，在源码目录运行：
+- Windows Java 8 / ECJ 3.26：全部 11 档菜单选择、虚拟时钟与休眠比例、暂停和恢复、默认倍速复位；
+- 使用原创测试 MIDlet，分别启动多个 JVM：静态字段、嵌套对象字段、整数数组元素的实际重新定位，不自动写入旧值，确认写入与失效对象拒绝写入，不同 JAR 哈希隔离，尚未初始化时可重试；
+- 回归 v0.4.1 的颜色、按键映射、MIDlet 退出、游戏列表退出。已经渲染检查中文界面，并测试真实 Java 帧协议及 L2+R2/B 切换时 240×320 → 480×360 → 240×320 的头部尺寸和像素数。
+- 未在 BRICK PRO 实机验证原生分辨率切换、ARM Linux Java8 字体渲染或真实游戏倍率/字段语义，不能保证所有游戏的实际倍速和恢复情况。
 
-```sh
-python build.py --baseline --release-zip "BRICK-PRO-J2ME-v0.4.1.zip"
-```
+上游 FreeJ2ME-Plus GPL-3.0-or-later。历史 ARM64 核心未重编译。保留原项目许可证与历史补丁，Noto Sans SC 单独适用 SIL OFL 1.1。
 
-生成 `build/BRICK-PRO-J2ME-v0.4.1-rebuilt.zip`，复用原发布包的 ARM64 Java 8、字体及 native libretro 核心，替换重建的 Java JAR、脚本与配置。若编辑了四个修改器 Java 文件，请去掉 `--baseline`。注意必须输出到电脑，不自动安装进 TF 卡。修改版本时维护者应更新版本号、更新日志并先备份存档。不要把这个开发源码包直接覆盖进 TF 卡。
 
-## 版本来源
-
-* 上游源码：https://github.com/TASEmulators/freej2me-plus/tree/dcd6cc9b2e9dfaedb9b187e849ab0f0d4cc1094a
-* ARM64 核心的历史来源：https://github.com/jukaLang/JukaHubV2/releases/tag/cores-aarch64
-* 发布包的 Java 8 运行时：Eclipse Temurin 8u514-b01，原发行包自带。请保留原有 TF 运行环境，不用开发机的 Windows Java 覆盖它。
-* FreeJ2ME-Plus 及本项目衍生代码适用随上游文件附带的许可证（GPL-3.0-or-later；第三方组件保留其原始许可证）。
-
-| 历史文件 | SHA256 |
-| --- | --- |
-| 原 v0.4.1 发布 ZIP（43,698,258 字节） | `c7b6f210ec6ca5a658d6f3777b18d8f86be24fdeb7b1c53a167d2f4fde7ae25a` |
-| 原 v0.4.1 发布版核心 JAR | `43473da8d19d60bed047e49a2f86cf990c391e87f66a44dfa5fa910cbb6327a3` |
-| `reference/upstream-lr.jar` | `ee74481a808f170453165f62ab5b44dabf49234f45e3542c3f509abdca6cea6c` |
-| `reference/v0.2-prepatch.jar` | `ef04cfccb9a97e7cc3417bc52ca53a414c8d4d50798ca9f9b4441a96c561959b` |
-
-## 验证范围
-
-* 原始 v0.4.1 历史 ZIP CRC 全部通过。
-* 与原始 v0.2 编译 JAR 比较：新增四个、修改六个 class，没有其他成员差异。见 `AI-HANDOFF.md`。
-* 本次在 Windows Java 8 中实际编译并运行发布版自带测试：整数及数组数值搜索和修改、颜色（红绿蓝及白色）、映射输出、修改器退出和 MIDlet 退出（应用列表与原厂直启两条流程）、86 个模拟测试 JAR 的文件名扫描/URI/会话恢复、中文空格文件名直接选择并加载 MIDlet。没有使用真实游戏 ROM。
-* 本次没有 JDK 17 完整开发工具链或 BRICK PRO 真机：新补充的 `build.py` 没有完整执行三阶段字节码补丁构建；运行测试对象是历史发布 JAR，而不是新编译的最终产物。Linux ASCII locale 的软链接兼容逻辑仍需 Linux/设备回归。
-* 归档保留历史逻辑，不改变 v0.4.1 实际功能；空列表提示可能仍写 Roms/J2ME（真正读取目录由 `launch.sh` 指定为 Roms/JAVA）。即时存档未实现。不要把历史缺陷误当作新修复。
-
-本包不含掌机 Java 运行时、ARM64 编译后的 `.so`、字体、游戏 ROM、游戏存档或用户配置。运行版仍以原发布包为准。

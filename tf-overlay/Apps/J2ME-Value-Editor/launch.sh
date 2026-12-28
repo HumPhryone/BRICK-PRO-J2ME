@@ -6,7 +6,7 @@ SD_DIR=$(CDPATH= cd "$APP_DIR/../.." && pwd)
 RA_DIR="$SD_DIR/RetroArch"
 LOG_FILE="$APP_DIR/launch.log"
 exec >"$LOG_FILE" 2>&1
-printf "=== J2ME Value Editor v0.4.1 (game entry) ===\n"
+printf "=== J2ME Value Editor v0.5.1 (game entry) ===\n"
 date "+%Y-%m-%d %H:%M:%S" || true
 
 fail() {
@@ -97,6 +97,10 @@ BRICK_J2ME_SESSION=$(mktemp "$APP_DIR/.selection.XXXXXX")
 export BRICK_J2ME_LIBRARY BRICK_J2ME_DEMO BRICK_J2ME_SESSION
 # 1 = A/Fire + B/RightSoft, 0 = upstream layout
 export BRICK_J2ME_STANDARD_KEYS=1
+# Store candidate tables separately from actual game saves; no ROM modifications.
+BRICK_J2ME_TABLES="$APP_DIR/cheat-tables"
+BRICK_J2ME_SD="$SD_DIR"
+export BRICK_J2ME_TABLES BRICK_J2ME_SD
 trap 'rm -f "$BRICK_J2ME_SESSION" "$BRICK_J2ME_SESSION.exit"' 0
 unset BRICK_J2ME_EXIT_REQUEST
 if [ "$(LC_ALL=C.UTF-8 locale charmap 2>/dev/null || true)" = "UTF-8" ]; then

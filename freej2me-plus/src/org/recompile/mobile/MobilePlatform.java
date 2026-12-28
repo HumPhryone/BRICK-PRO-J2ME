@@ -69,7 +69,7 @@ public class MobilePlatform
 	public static long timeToUnfocus = 3000000000L; // Command bar is visible for 3 seconds
 
 	public static boolean isLibretro = false;
-	public static boolean appTerminated = false;
+	public static volatile boolean appTerminated = false;
 
 	public MIDletLoader loader;
 	public static Displayable displayable;
@@ -191,6 +191,7 @@ public class MobilePlatform
 	{
 		if(!Mobile.isPaused)
 		{
+			MIDletEnhancements.pauseChanged(true);
 			Mobile.isPaused = true;
 
 			// Pause active players
@@ -209,6 +210,7 @@ public class MobilePlatform
 				player.start(); // Safe to call, as now the player will ignore meta/line events
 			}
 
+			MIDletEnhancements.pauseChanged(false);
 			Mobile.isPaused = false;
 		}
 
@@ -1015,10 +1017,11 @@ public class MobilePlatform
 
 	public void limitFps()
 	{
-		if(Mobile.limitFPS <= 0 || pressedKeys[20]) { lastRenderTime = System.nanoTime(); return; }
+		float rate = MIDletEnhancements.frameRateMultiplier();
+		if(Mobile.limitFPS <= 0 || rate <= 0) { lastRenderTime = System.nanoTime(); return; }
 
 		long elapsedTime = System.nanoTime() - lastRenderTime;
-		long sleepTime = (requiredFrametime - elapsedTime); // Sleep time in nanoseconds
+		long sleepTime = ((long)(requiredFrametime / (double)rate) - elapsedTime); // Sleep time in nanoseconds
 
 		if (sleepTime > 0) { LockSupport.parkNanos(sleepTime); }
 

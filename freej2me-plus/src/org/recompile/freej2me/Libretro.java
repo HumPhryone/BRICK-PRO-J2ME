@@ -33,6 +33,7 @@ public class Libretro
 	private int lcdWidth, lcdHeight, lastPressedKey = -1;
 	private volatile int[] lcdData;
 	private volatile boolean hasRepainted = false;
+	private boolean previousMenuFrame;
 	private static final int L2 = 12, R2 = 13;
 	private static final long CHORD_WINDOW_NS = 150000000L;
 	private final ValueMenu valueMenu = new ValueMenu();
@@ -243,26 +244,22 @@ public class Libretro
 									}
 								}
 
-								// Check if the frontend is fast-forwarding
-								if(din[4] == 0)
-								{
-									MobilePlatform.pressedKeys[20] = false;
-								}
-								else
-								{
-									MobilePlatform.pressedKeys[20] = true;
-									if(multiplierScaled <= 0) { Mobile.fastForwardMultiplier = 20.0f; }
-									else { Mobile.fastForwardMultiplier = multiplierScaled / 100.0f; }
-								}
+                                // The in-game speed selector owns pacing, not the frontend's frame requests.
+                                // Key 20 is a virtual fast-forward flag, not a MIDlet button.
+                                MobilePlatform.pressedKeys[20] = false;
 
 								/* Send Frame to Libretro */
 								try
 								{
 									//frameHeader[0] = (byte)0xFE;
-									frameHeader[1] = (byte)((lcdWidth>>8)&0xFF);
-									frameHeader[2] = (byte)((lcdWidth)&0xFF);
-									frameHeader[3] = (byte)((lcdHeight>>8)&0xFF);
-									frameHeader[4] = (byte)((lcdHeight)&0xFF);
+									final boolean menuFrame = valueMenu.visible();
+                                    final int outputWidth = menuFrame ? ValueMenu.WIDTH : lcdWidth;
+                                    final int outputHeight = menuFrame ? ValueMenu.HEIGHT : lcdHeight;
+                                    frameHeader[1] = (byte)((outputWidth >> 8)&0xFF);
+                                    frameHeader[2] = (byte)(outputWidth&0xFF);
+                                    frameHeader[3] = (byte)((outputHeight >> 8)&0xFF);
+                                    frameHeader[4] = (byte)(outputHeight&0xFF);
+                                    frameHeader[5] = menuFrame ? 0 : (byte)(Mobile.rotateDisplay/90);
 
 									frameHeader[6] = (byte)((Mobile.vibrationDuration>>24) & 0xFF);
 									frameHeader[7] = (byte)((Mobile.vibrationDuration>>16) & 0xFF);
@@ -274,7 +271,7 @@ public class Libretro
 									frameHeader[12] = (byte)((Mobile.vibrationStrength>>8) & 0xFF);
 									frameHeader[13] = (byte)((Mobile.vibrationStrength) & 0xFF);
 
-									frameHeader[14] = Mobile.libretroRestartRequested;
+									frameHeader[14] = ReturnFlow.restartFlag();
 									frameHeader[15] = Mobile.libretroEncodingRequested;
 
 									FRAME_OUTPUT.write(frameHeader, 0, 16);
@@ -288,10 +285,10 @@ public class Libretro
 										final boolean picker = library != null && !gameLoaded;
 										final boolean edit = valueMenu.visible();
 										final int[] lcd = picker ? library.pixels(lcdWidth, lcdHeight)
-												: edit ? valueMenu.pixels(lcdWidth, lcdHeight) : lcdData;
+												: edit ? valueMenu.pixels(ValueMenu.WIDTH, ValueMenu.HEIGHT) : lcdData;
 										final byte[] fb = frameBuffer;
 										// Copy right away if there is no repaint. Framebuffer didn't change.
-										if(hasRepainted || edit || picker)
+										if(hasRepainted || edit || picker || previousMenuFrame != edit)
 										{ 
 											for(int i=0,j=0; i<lcd.length; i++,j+=3)
 											{
@@ -302,6 +299,7 @@ public class Libretro
 											}
 											hasRepainted = false; // We must now wait for a new repaint.
 										}
+										previousMenuFrame = edit;
 										FRAME_OUTPUT.write(fb, 0, lcd.length*3);
 										FRAME_OUTPUT.flush();
 									}
@@ -352,6 +350,7 @@ public class Libretro
 		String location = file.isFile() ? file.toURI().toString()
 				: getFormattedLocation(URLDecoder.decode(path, "UTF-8"));
 		gameLoaded = Mobile.getPlatform().load(location);
+		if (gameLoaded && file.isFile()) valueMenu.selectGame(file);
 	}
 
 	private void openLibraryGame(File file, boolean runNow)
@@ -362,6 +361,7 @@ public class Libretro
 			try (JarFile jar = new JarFile(file)) { jar.size(); }
 			if (!Mobile.getPlatform().load(file.toURI().toString())) { throw new IOException("Game load failed"); }
 			library.remember(file);
+			valueMenu.selectGame(file);
 			gameLoaded = true;
 			hasRepainted = true;
 			if (runNow)
@@ -548,6 +548,7 @@ public class Libretro
 	{
 		if (toggle) { valueMenu.toggle(); }
 		if (Mobile.isPaused != valueMenu.visible()) { MobilePlatform.pauseResumeApp(); }
+		if (valueMenu.visible()) valueMenu.menuOpened();
 		if (!valueMenu.visible() && Mobile.getDisplay() != null)
 		{
 			javax.microedition.lcdui.Displayable screen = Mobile.getDisplay().getCurrent();

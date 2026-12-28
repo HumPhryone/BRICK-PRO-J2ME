@@ -1,4 +1,4 @@
-name: BRICK-PRO-NANO-J2ME 0.1 ARM64 test
+name: BRICK-PRO-NANO-J2ME 0.1.1 ARM64 test
 on:
   push:
     branches: [nano-v0.1-build]
@@ -26,6 +26,10 @@ jobs:
           mkdir zig-tool
           tar -xJf zig.tar.xz --strip-components=1 -C zig-tool
           echo "$PWD/zig-tool" >> "$GITHUB_PATH"
+      - name: Verify grouped menu navigation (host smoke test)
+        run: |
+          gcc -std=c99 -I upstream/src/port/libretro nano-v0.1/adapter/test_menu.c -o /tmp/br-menu-test
+          /tmp/br-menu-test
       - name: Patch and cross-compile
         shell: bash
         run: |
@@ -40,9 +44,11 @@ jobs:
           python3 nano-v0.1/build_package.py upstream
           readelf -h nano-v0.1/tf-overlay/Apps/BRICK-PRO-NANO-J2ME/nano_j2me_brick_libretro.so
           readelf --version-info nano-v0.1/tf-overlay/Apps/BRICK-PRO-NANO-J2ME/nano_j2me_brick_libretro.so
-          unzip -l BRICK-PRO-NANO-J2ME-v0.1.zip
+          unzip -l BRICK-PRO-NANO-J2ME-v0.1.1.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: BRICK-PRO-NANO-J2ME-v0.1
-          path: BRICK-PRO-NANO-J2ME-v0.1.zip
+          name: BRICK-PRO-NANO-J2ME-v0.1.1
+          path: |
+            BRICK-PRO-NANO-J2ME-v0.1.1.zip
+            BRICK-PRO-NANO-J2ME-v0.1.1-update.zip
           if-no-files-found: error

@@ -5,6 +5,7 @@
 #define BR_H 360
 #define BR_REQ 3
 enum { BR_FIND=1, BR_FILTER, BR_READ, BR_WRITE };
+enum { BR_HOME=0, BR_RESULTS=1, BR_NUMBER=2, BR_EDITOR=3 };
 typedef struct {
     uint32_t op, width, count, offset;
     int32_t value, expected;
@@ -41,7 +42,7 @@ static int br_worker(nj_lr *s, nj_u1 *blob, nj_size size)
 }
 
 static struct {
-    int open, page, row, slot, speed, width, trusted, pending, cursor, neg;
+    int open, page, row, modrow, slot, speed, width, trusted, pending, cursor, neg;
     int selected, count, history_stage, history;
     uint16_t prev;
     int32_t last, expected;
@@ -169,10 +170,10 @@ static void br_release_keys(nj_lr *s){
     }
     lr_mutex_unlock(&s->lock);
 }
-static void br_close(nj_lr *s){br.open=0;br.page=0;br_geom(s,0);s->last_run_us=lr_real_us();}
+static void br_close(nj_lr *s){br.open=0;br.page=BR_HOME;br_geom(s,0);s->last_run_us=lr_real_us();}
 static void br_number(int op,int32_t val){
     uint32_t v=val<0?(uint32_t)(-(int64_t)val):(uint32_t)val;
-    br.page=2;br.pending=op;br.cursor=9;br.neg=val<0;
+    br.page=BR_NUMBER;br.pending=op;br.cursor=9;br.neg=val<0;
     snprintf(br.digits,sizeof br.digits,"%010u",v);
 }
 static void br_edit(nj_lr *s){
@@ -190,13 +191,13 @@ static void br_commit_number(nj_lr *s){
     if(br.neg)n=-n;
     if(n<(br.width==1?-128:br.width==2?-32768:INT32_MIN)||
        n>(br.width==1?127:br.width==2?32767:INT32_MAX)){br_notice("数值超出类型范围");return;}
-    if(br.pending==BR_FIND||br.pending==BR_FILTER){br_search(s,br.pending==BR_FILTER,(int32_t)n);br.page=0;return;}
-    if(br.pending!=BR_WRITE||!br.trusted||br.selected>=br.count){br.page=1;return;}
+    if(br.pending==BR_FIND||br.pending==BR_FILTER){br_search(s,br.pending==BR_FILTER,(int32_t)n);br.page=BR_EDITOR;return;}
+    if(br.pending!=BR_WRITE||!br.trusted||br.selected>=br.count){br.page=BR_RESULTS;return;}
     p=(br_packet*)calloc(1,sizeof(*p));if(!p){br_notice("内存不足");return;}
     p->op=BR_WRITE;p->width=br.width;p->offset=br.offsets[br.selected];p->expected=br.expected;p->value=(int32_t)n;
     if(br_req(s,p))br_notice("修改成功");
     else br_notice("修改失败，数值已变化或无安全帧");
-    free(p);br.page=1;
+    free(p);br.page=BR_RESULTS;
 }
 static uint32_t br_pixels[BR_W*BR_H];
 static uint32_t br_color(nj_lr *s,unsigned c){
@@ -227,25 +228,64 @@ static void br_text(nj_lr *s,int x,int y,const char *str,unsigned col){
         }else x+=12;
     }
 }
-static const char *br_labels[]={"继续游戏","即时存档","即时读档","游戏速度","数值类型","搜索数值","继续筛选","搜索结果","保存搜索记录","读取搜索记录","退出游戏"};
+/* Two small panels with an independent editor page, rather than one list. */
+static int br_text_width(const char *str){
+    const unsigned char *p=(const unsigned char*)str;int w=0;size_t g;
+    while(*p){unsigned u=br_utf8(&p);
+        for(g=0;g<sizeof(br_font)/sizeof(br_font[0]);g++)if(br_font[g].cp==u)break;
+        w+=g<sizeof(br_font)/sizeof(br_font[0])?br_font[g].advance:12;
+    }
+    return w;
+}
+static void br_right(nj_lr *s,int right,int y,const char *str,unsigned col){
+    br_text(s,right-br_text_width(str),y,str,col);
+}
+static void br_panel(nj_lr *s,int y,int h,const char *label){
+    br_rect(s,10,y,460,h,0x1a2935);
+    br_rect(s,10,y,3,h,0x3a6571);
+    br_text(s,23,y+4,label,0x9cc5ce);
+}
+static void br_row(nj_lr *s,int y,const char *label,const char *value,int focus){
+    br_rect(s,18,y,444,30,focus?0x087c83:0x202f3c);
+    br_text(s,29,y+4,label,0xffffff);
+    if(value&&*value)br_right(s,449,y+4,value,focus?0xffffff:0xccebee);
+}
+static void br_button(nj_lr *s,int x,int y,int w,const char *label,int focus,int danger){
+    br_rect(s,x,y,w,32,focus?(danger?0x98474a:0x087c83):0x263643);
+    br_text(s,x+(w-br_text_width(label))/2,y+5,label,0xffffff);
+}
 static void br_draw(nj_lr *s){
     int i,y;char line[100];
     if(!s->video_cb)return;
     br_rect(s,0,0,BR_W,BR_H,0x101923);
-    br_rect(s,0,0,BR_W,32,0x203340);
-    br_text(s,12,4,"JAVA游戏测试版  0.1",0xffffff);
-    if(br.page==0){
-        for(i=0;i<11;i++){
-            y=35+i*25;if(i==br.row)br_rect(s,7,y,466,24,0x087c83);
-            br_text(s,15,y+1,br_labels[i],0xffffff);
-            line[0]=0;
-            if(i==1||i==2)snprintf(line,sizeof line,"< 槽位 %d >",br.slot);
-            if(i==3)snprintf(line,sizeof line,"< %u.%02ux >",br_speed()/100,br_speed()%100);
-            if(i==4)snprintf(line,sizeof line,"< %d位 >",br.width*8);
-            if(i==7)snprintf(line,sizeof line,"%d%s",br.count,br.trusted?"":" 候选");
-            if(line[0])br_text(s,305,y+1,line,0xccebee);
-        }
-    }else if(br.page==1){
+    br_rect(s,0,0,BR_W,36,0x203340);
+    br_text(s,12,7,br.page==BR_HOME?"暂停菜单":br.page==BR_EDITOR?"数值修改器":br.page==BR_RESULTS?"搜索结果":"数值输入",0xffffff);
+    br_right(s,468,7,"0.1.1",0xaecbd1);
+    if(br.page==BR_HOME){
+        br_panel(s,43,140,"游戏控制");
+        snprintf(line,sizeof line,"< 槽位 %d >",br.slot);
+        br_row(s,72,"即时存档",line,br.row==0);
+        br_row(s,107,"即时读档",line,br.row==1);
+        snprintf(line,sizeof line,"< %u.%02ux >",br_speed()/100,br_speed()%100);
+        br_row(s,142,"游戏速度",line,br.row==2);
+        br_panel(s,193,65,"数值修改器");
+        if(br.count)snprintf(line,sizeof line,"%d 个候选  >",br.count);
+        else snprintf(line,sizeof line,">");
+        br_row(s,223,"进入修改器",line,br.row==3);
+        br_button(s,10,269,224,"继续游戏",br.row==4,0);
+        br_button(s,246,269,224,"退出游戏",br.row==5,1);
+    }else if(br.page==BR_EDITOR){
+        br_panel(s,43,166,"数值搜索");
+        snprintf(line,sizeof line,"< %d 位 >",br.width*8);
+        br_row(s,72,"数值类型",line,br.modrow==0);
+        br_row(s,105,"搜索数值",">",br.modrow==1);
+        br_row(s,138,"继续筛选",">",br.modrow==2);
+        snprintf(line,sizeof line,"%d %s  >",br.count,br.trusted?"结果":"候选");
+        br_row(s,171,"搜索结果",line,br.modrow==3);
+        br_panel(s,218,84,"搜索记录");
+        br_button(s,18,255,216,"保存记录",br.modrow==4,0);
+        br_button(s,246,255,216,"读取记录",br.modrow==5,0);
+    }else if(br.page==BR_RESULTS){
         snprintf(line,sizeof line,"搜索结果 %d  %s",br.count,br.trusted?"当前":"历史");
         br_text(s,15,39,line,0xe7f7f7);
         for(i=0;i<8;i++){
@@ -266,9 +306,15 @@ static void br_draw(nj_lr *s){
         br_text(s,15,187,"Y 正负  X 清零  A 确认",0xaecbd1);
     }
     br_text(s,12,315,br.status,0xf4d58b);
-    br_text(s,12,338,br.page==1?"A 修改  B 返回  左右翻页":"A 确认  B 返回  L2+R2 关闭",0xaecbd1);
+    br_text(s,12,338,br.page==BR_RESULTS?"A 修改  B 返回  左右翻页":br.page==BR_HOME?"A 确认  B 继续  L2+R2 关闭":"A 确认  B 返回  L2+R2 关闭",0xaecbd1);
     s->video_cb(br_pixels,BR_W,BR_H,(size_t)BR_W*s->bpp);
     { static const int16_t silence[735*2]={0}; if(s->batch_cb) s->batch_cb(silence,735); }
+}
+/* The pair of buttons in the last visual row share one vertical position. */
+static int br_panel_move(int row,int up,int down){
+    if(up)return row>=4?3:row==0?4:row-1;
+    if(down)return row>=4?0:row+1;
+    return row;
 }
 /* Return nonzero when this frontend frame belongs to the menu. No VM clock
  * tick or game input while open; safe-point operations use the existing worker. */
@@ -281,39 +327,47 @@ static int br_frame(nj_lr *s){
     br.prev=now;
     if(chord&&!was){
         if(br.open){br_close(s);return 1;}
-        br.open=1;br.page=0;br.row=0;br_release_keys(s);br_geom(s,1);
+        br.open=1;br.page=BR_HOME;br.row=4;br.modrow=0;br_release_keys(s);br_geom(s,1);
         br_notice("游戏已暂停");br_draw(s);return 1;
     }
     if(!br.open)return 0;
     s->last_run_us=lr_real_us();
     if(edge&BR_KEY(B)){
-        if(br.page==2)br.page=br.pending==BR_WRITE?1:0;
-        else if(br.page==1)br.page=0;
+        if(br.page==BR_NUMBER)br.page=br.pending==BR_WRITE?BR_RESULTS:BR_EDITOR;
+        else if(br.page==BR_RESULTS)br.page=BR_EDITOR;
+        else if(br.page==BR_EDITOR){br.page=BR_HOME;br.row=3;}
         else{br_close(s);return 1;}
-    }else if(br.page==0){
-        if(up)br.row=(br.row+10)%11;
-        if(down)br.row=(br.row+1)%11;
+    }else if(br.page==BR_HOME){
+        br.row=br_panel_move(br.row,up,down);
         if(left||right){
             int d=right?1:-1;
-            if(br.row==1||br.row==2)br.slot=(br.slot-1+d+5)%5+1;
-            else if(br.row==3)br.speed=(br.speed+d+11)%11;
-            else if(br.row==4){
-                br.width=right?(br.width==4?1:br.width*2):(br.width==1?4:br.width/2);
-                br.count=0;br.history=0;br.trusted=0;br.selected=0;
-            }
+            if(br.row<2)br.slot=(br.slot-1+d+5)%5+1;
+            else if(br.row==2)br.speed=(br.speed+d+11)%11;
+            else if(br.row>=4)br.row=right?5:4;
         }
         if(edge&BR_KEY(A))switch(br.row){
-        case 0:br_close(s);return 1;
-        case 1:br_state(s,0);break;
-        case 2:br_state(s,1);break;
-        case 5:br_number(BR_FIND,br.last);break;
-        case 6:br_number(BR_FILTER,br.last);break;
-        case 7:br.page=1;break;
-        case 8:br_notice(br_table_save(s)?"搜索记录已保存":"保存记录失败");break;
-        case 9:br_notice(br_table_load(s)?"历史候选已读取，需重新筛选":"没有有效记录");break;
-        case 10:br_close(s);if(s->environ_cb)s->environ_cb(RETRO_ENVIRONMENT_SHUTDOWN,NULL);return 1;
+        case 0:br_state(s,0);break;
+        case 1:br_state(s,1);break;
+        case 3:br.page=BR_EDITOR;break;
+        case 4:br_close(s);return 1;
+        case 5:br_close(s);if(s->environ_cb)s->environ_cb(RETRO_ENVIRONMENT_SHUTDOWN,NULL);return 1;
         }
-    }else if(br.page==1){
+    }else if(br.page==BR_EDITOR){
+        br.modrow=br_panel_move(br.modrow,up,down);
+        if(left||right){
+            if(br.modrow==0){
+                br.width=right?(br.width==4?1:br.width*2):(br.width==1?4:br.width/2);
+                br.count=0;br.history=0;br.trusted=0;br.selected=0;
+            }else if(br.modrow>=4)br.modrow=right?5:4;
+        }
+        if(edge&BR_KEY(A))switch(br.modrow){
+        case 1:br_number(BR_FIND,br.last);break;
+        case 2:br_number(BR_FILTER,br.last);break;
+        case 3:br.page=BR_RESULTS;break;
+        case 4:br_notice(br_table_save(s)?"搜索记录已保存":"保存记录失败");break;
+        case 5:br_notice(br_table_load(s)?"历史候选已读取，需重新筛选":"没有有效记录");break;
+        }
+    }else if(br.page==BR_RESULTS){
         if(up)br.selected--;if(down)br.selected++;
         if(left)br.selected-=8;if(right)br.selected+=8;
         if(br.selected<0)br.selected=0;if(br.selected>=br.count)br.selected=br.count?br.count-1:0;

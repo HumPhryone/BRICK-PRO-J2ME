@@ -24,7 +24,7 @@ replace('    const char *save = lr_save_directory(s);',
 replace('    s->state_bound = 0;\n    s->game_path[0]', '    s->state_bound = 0;\n    br_reset();\n    s->game_path[0]')
 replace('    s->phase = LR_PHASE_STOP;\n    s->out_w = 240;', '    br_reset();\n    s->phase = LR_PHASE_STOP;\n    s->out_w = 240;')
 replace('info->library_name     = "nano_j2me";','info->library_name     = "BRICK-PRO-NANO-J2ME";')
-replace('info->library_version  = NJ_VERSION_STRING;', 'info->library_version  = "0.1 / nano " NJ_VERSION_STRING;')
+replace('info->library_version  = NJ_VERSION_STRING;', 'info->library_version  = "0.1.1 / nano " NJ_VERSION_STRING;')
 replace('info->geometry.max_width    = (unsigned)w;\n    info->geometry.max_height   = (unsigned)h;', 'info->geometry.max_width    = (unsigned)(w>BR_W?w:BR_W);\n    info->geometry.max_height   = (unsigned)(h>BR_H?h:BR_H);')
 replace('    int video_ready, shutdown;', '    int video_ready, shutdown;\n    unsigned br_real_frames=0;')
 replace('    if (s->poll_cb) s->poll_cb();\n    lr_read_joypad(s);','    if (s->poll_cb) s->poll_cb();\n    if (br_frame(s)) return;\n    lr_read_joypad(s);')

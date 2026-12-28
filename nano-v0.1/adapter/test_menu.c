@@ -7,6 +7,7 @@
 #include "libretro.h"
 typedef uint8_t nj_u1;
 typedef uint32_t nj_size;
+typedef uint32_t nj_u4;
 typedef int nj_vm;
 #define NJ_OK 0
 #define NJ_ERR_FORMAT -1
@@ -84,3 +85,4 @@ int main(void){
     puts("PASS: grouped home/editor navigation, slot and speed controls, chord, back/exit focus");
     return 0;
 }
+

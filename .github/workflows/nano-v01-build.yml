@@ -1,0 +1,48 @@
+name: BRICK-PRO-NANO-J2ME 0.1 ARM64 test
+on:
+  push:
+    branches: [nano-v0.1-build]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned upstream source and Zig
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 --branch v0.6.4 https://github.com/lucinhu/nano_j2me.git upstream
+          git -C upstream rev-parse HEAD
+          python3 - <<'PY'
+          import hashlib, json, urllib.request, pathlib
+          info=json.load(urllib.request.urlopen("https://ziglang.org/download/index.json"))["0.15.2"]["x86_64-linux"]
+          data=urllib.request.urlopen(info["tarball"]).read()
+          assert hashlib.sha256(data).hexdigest()==info["shasum"]
+          pathlib.Path("zig.tar.xz").write_bytes(data)
+          PY
+          mkdir zig-tool
+          tar -xJf zig.tar.xz --strip-components=1 -C zig-tool
+          echo "$PWD/zig-tool" >> "$GITHUB_PATH"
+      - name: Patch and cross-compile
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 nano-v0.1/adapter/patch_upstream.py upstream
+          cd upstream
+          NJ_ZIG_GLIBC=2.17 bash tools/build_libretro_cores.sh linux-aarch64 --jobs 4
+      - name: Assemble and verify installation zip
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 nano-v0.1/build_package.py upstream
+          readelf -h nano-v0.1/tf-overlay/Apps/BRICK-PRO-NANO-J2ME/nano_j2me_brick_libretro.so
+          readelf --version-info nano-v0.1/tf-overlay/Apps/BRICK-PRO-NANO-J2ME/nano_j2me_brick_libretro.so
+          unzip -l BRICK-PRO-NANO-J2ME-v0.1.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BRICK-PRO-NANO-J2ME-v0.1
+          path: BRICK-PRO-NANO-J2ME-v0.1.zip
+          if-no-files-found: error

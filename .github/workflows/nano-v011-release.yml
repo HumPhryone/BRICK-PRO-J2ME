@@ -1,0 +1,65 @@
+name: Publish NANO v0.1.1 pre-release
+on:
+  push:
+    branches: [nano-v0.1-build]
+    paths:
+      - '.github/workflows/nano-v011-release.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check exact source revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "13a3909e4adedad4e2f787e90d919ba15473672e" || {
+            # Shallow checkout may not contain the parent object; inspect the commit header.
+            test "$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)" = "13a3909e4adedad4e2f787e90d919ba15473672e"
+          }
+      - name: Download tested ARM64 packages from the successful build
+        uses: actions/download-artifact@v4
+        with:
+          name: BRICK-PRO-NANO-J2ME-v0.1.1
+          run-id: 52262271285
+          github-token: ${{ github.token }}
+          path: release-assets
+      - name: Verify exact previously tested binaries
+        run: |
+          set -euo pipefail
+          cd release-assets
+          echo '0b0b92f1aa90706da1a7ebe9f88a050b66cde8812d23a52699f5eebf8036c2fc  BRICK-PRO-NANO-J2ME-v0.1.1.zip' | sha256sum --check
+          echo '94e7446ed15819c57283f67ab8daa33f15722db1b8e5856df0f2a5c1bc9c3f42  BRICK-PRO-NANO-J2ME-v0.1.1-update.zip' | sha256sum --check
+      - name: Prepare complete source bundle
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 --branch v0.6.4 https://github.com/lucinhu/nano_j2me.git upstream-patched
+          test "$(git -C upstream-patched rev-parse HEAD)" = "ae0ee8f69cdcb9cdb1fb5ea8e9ebc9a55aea31af"
+          python3 nano-v0.1/adapter/patch_upstream.py upstream-patched
+          python3 nano-v0.1/package_release_source.py
+          cd release-assets
+          sha256sum *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish as a separate pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view nano-v0.1.1 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite it.'
+            exit 1
+          fi
+          gh release create nano-v0.1.1 \
+            --target "$GITHUB_SHA" \
+            --title 'BRICK-PRO-NANO-J2ME v0.1.1 (测试版)' \
+            --prerelease --latest=false \
+            --notes-file nano-v0.1/RELEASE-v0.1.1.md \
+            release-assets/BRICK-PRO-NANO-J2ME-v0.1.1.zip \
+            release-assets/BRICK-PRO-NANO-J2ME-v0.1.1-update.zip \
+            release-assets/BRICK-PRO-NANO-J2ME-v0.1.1-source.zip \
+            release-assets/SHA256SUMS.txt
+          gh release view nano-v0.1.1 --json url,tagName,isPrerelease,assets
